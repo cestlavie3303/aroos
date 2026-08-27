@@ -18,7 +18,9 @@ import {
   Building2,
   MoreVertical,
   X,
-  AlertTriangle
+  AlertTriangle,
+  MessageSquarePlus,
+  UserPlus
 } from 'lucide-react';
 import { Branch, Order, TeamMessage, ReceiptRequestInfo, AppUser } from '../types';
 import { 
@@ -85,6 +87,11 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [resolvingRequest, setResolvingRequest] = useState<ReceiptRequestInfo | null>(null);
   const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
+
+  // New Chat Modal State
+  const [isNewChatModalOpen, setIsNewChatModalOpen] = useState(false);
+  const [newChatSearchTerm, setNewChatSearchTerm] = useState('');
+  const [newChatBranchFilter, setNewChatBranchFilter] = useState('all');
 
   // WhatsApp-like Deletion Modal / Action sheet
   const [messageToDelete, setMessageToDelete] = useState<TeamMessage | null>(null);
@@ -246,6 +253,153 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
     (u) => u.username?.toLowerCase() !== currentUser?.username?.toLowerCase() && u.status !== 'inactive'
   );
 
+  // Last read timestamp tracker per conversation (persisted in localStorage)
+  const [lastReadMap, setLastReadMap] = useState<Record<string, number>>(() => {
+    try {
+      const storageKey = `arous_last_read_${currentUser?.id || currentUser?.username || 'me'}`;
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch {
+      // fallback
+    }
+    // Default initialization: mark all existing conversations as read up to the app open time
+    const initialMap: Record<string, number> = { general_chat: Date.now() };
+    return initialMap;
+  });
+
+  // Mark a conversation as read
+  const markChatAsRead = (convKey: string) => {
+    if (!convKey) return;
+    setLastReadMap((prev) => {
+      const now = Date.now();
+      const updated = { ...prev, [convKey.toLowerCase()]: now };
+      try {
+        const storageKey = `arous_last_read_${currentUser?.id || currentUser?.username || 'me'}`;
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  // Helper to format timestamps for chat preview
+  const formatMessageTime = (isoString?: string) => {
+    if (!isoString) return '';
+    try {
+      const d = new Date(isoString);
+      const now = new Date();
+      const isToday = d.toDateString() === now.toDateString();
+      if (isToday) {
+        return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      }
+      return d.toLocaleDateString('ar-EG', { month: 'numeric', day: 'numeric' });
+    } catch {
+      return '';
+    }
+  };
+
+  // Get last message with a specific user or general chat for conversation list preview
+  const getLastMessageForUser = (targetUser: AppUser) => {
+    const isTargetGeneral = targetUser.id === 'general_chat' || targetUser.username === 'general';
+    
+    const myIdStr = String(myId || '').trim().toLowerCase();
+    const myUsernameStr = String(currentUser?.username || '').trim().toLowerCase();
+    const myNameStr = String(myName || '').trim().toLowerCase();
+    const myIds = [myIdStr, myUsernameStr, myNameStr].filter(Boolean);
+
+    const list = messages.filter((m) => {
+      if (!m) return false;
+
+      // check deleted for me
+      if (Array.isArray(m.deleted_for)) {
+        if (m.deleted_for.some(delId => myIds.includes(String(delId).toLowerCase()))) return false;
+      }
+
+      if (isTargetGeneral) {
+        return !m.recipient_id || m.recipient_id === 'general' || m.recipient_id === 'all';
+      }
+
+      const otherId = String(targetUser.id || '').trim().toLowerCase();
+      const otherUsername = String(targetUser.username || '').trim().toLowerCase();
+      const otherName = String(targetUser.displayName || '').trim().toLowerCase();
+
+      const authorIdStr = String(m.author_id || '').trim().toLowerCase();
+      const authorStr = String(m.author || '').trim().toLowerCase();
+      const recipientIdStr = String(m.recipient_id || '').trim().toLowerCase();
+      const recipientNameStr = String(m.recipient_name || '').trim().toLowerCase();
+
+      const isFromMe = authorIdStr === myIdStr || authorIdStr === myUsernameStr || authorStr === myNameStr || authorStr === myUsernameStr;
+      const isFromOther = authorIdStr === otherId || authorIdStr === otherUsername || authorStr === otherName || authorStr === otherUsername;
+
+      const isToOther = recipientIdStr === otherId || recipientIdStr === otherUsername || recipientNameStr === otherName || recipientNameStr === otherUsername;
+      const isToMe = recipientIdStr === myIdStr || recipientIdStr === myUsernameStr || recipientNameStr === myNameStr || recipientNameStr === myUsernameStr;
+
+      return (isFromMe && isToOther) || (isFromOther && isToMe);
+    });
+
+    return list[0] || null;
+  };
+
+  // Get UNREAD message count for target conversation (only counts messages from others after last read)
+  const getConversationUnreadCount = (targetUser: AppUser) => {
+    const isTargetGeneral = targetUser.id === 'general_chat' || targetUser.username === 'general';
+    const convKey = isTargetGeneral ? 'general_chat' : (targetUser.id || targetUser.username || '').toLowerCase();
+    const lastRead = lastReadMap[convKey] || 0;
+
+    // If currently viewing this chat, unread count is 0
+    const isTargetSelected = activePrivateUser && (
+      (isTargetGeneral && (activePrivateUser.id === 'general_chat' || activePrivateUser.username === 'general')) ||
+      (!isTargetGeneral && (activePrivateUser.id === targetUser.id || activePrivateUser.username === targetUser.username))
+    );
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    if (isTargetSelected && (isDesktop || mobileActiveView === 'chat')) {
+      return 0;
+    }
+
+    const myIdStr = String(myId || '').trim().toLowerCase();
+    const myUsernameStr = String(currentUser?.username || '').trim().toLowerCase();
+    const myNameStr = String(myName || '').trim().toLowerCase();
+    const myIds = [myIdStr, myUsernameStr, myNameStr].filter(Boolean);
+
+    const otherId = String(targetUser.id || '').trim().toLowerCase();
+    const otherUsername = String(targetUser.username || '').trim().toLowerCase();
+    const otherName = String(targetUser.displayName || '').trim().toLowerCase();
+
+    const unreadMsgs = messages.filter((m) => {
+      if (!m) return false;
+      if (m.is_deleted_for_everyone) return false;
+      if (Array.isArray(m.deleted_for) && m.deleted_for.some(delId => myIds.includes(String(delId).toLowerCase()))) return false;
+
+      const authorIdStr = String(m.author_id || '').trim().toLowerCase();
+      const authorStr = String(m.author || '').trim().toLowerCase();
+      const isFromMe = authorIdStr === myIdStr || authorIdStr === myUsernameStr || authorStr === myNameStr || authorStr === myUsernameStr;
+      
+      // Messages sent by me are not unread for me
+      if (isFromMe) return false;
+
+      let isMatch = false;
+      if (isTargetGeneral) {
+        isMatch = !m.recipient_id || m.recipient_id === 'general' || m.recipient_id === 'all';
+      } else {
+        const recipientIdStr = String(m.recipient_id || '').trim().toLowerCase();
+        const recipientNameStr = String(m.recipient_name || '').trim().toLowerCase();
+
+        const isFromOther = authorIdStr === otherId || authorIdStr === otherUsername || authorStr === otherName || authorStr === otherUsername;
+        const isToMe = !m.recipient_id || recipientIdStr === myIdStr || recipientIdStr === myUsernameStr || recipientNameStr === myNameStr || recipientNameStr === myUsernameStr;
+
+        isMatch = isFromOther && isToMe;
+      }
+
+      if (!isMatch) return false;
+
+      const msgTime = new Date(m.created_at || 0).getTime();
+      return msgTime > lastRead;
+    });
+
+    return unreadMsgs.length;
+  };
+
   // Filter other users by selected branch filter and search query
   const filteredColleagues = allOtherUsers.filter((u) => {
     // 1. Branch Category Filter
@@ -279,6 +433,27 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
     return true;
   });
 
+  // Sort colleagues WhatsApp-style:
+  // 1. Colleagues with unread messages or recent messages first, ordered by latest message time desc
+  // 2. Colleagues without messages ordered alphabetically
+  const sortedColleagues = [...filteredColleagues].sort((a, b) => {
+    const unreadA = getConversationUnreadCount(a);
+    const unreadB = getConversationUnreadCount(b);
+    if (unreadA > 0 && unreadB === 0) return -1;
+    if (unreadB > 0 && unreadA === 0) return 1;
+
+    const lastMsgA = getLastMessageForUser(a);
+    const lastMsgB = getLastMessageForUser(b);
+    const timeA = lastMsgA ? new Date(lastMsgA.created_at).getTime() : 0;
+    const timeB = lastMsgB ? new Date(lastMsgB.created_at).getTime() : 0;
+
+    if (timeA > 0 || timeB > 0) {
+      return timeB - timeA;
+    }
+
+    return (a.displayName || '').localeCompare(b.displayName || '', 'ar');
+  });
+
   // Always prepend General Chat at the top unless search query excludes it
   const isGeneralChatMatch = !userSearchTerm.trim() || 
     'المحادثة العامة'.includes(userSearchTerm.trim()) || 
@@ -287,8 +462,40 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
 
   const conversationList: AppUser[] = [
     ...(isGeneralChatMatch ? [GENERAL_CHAT_USER] : []),
-    ...filteredColleagues
+    ...sortedColleagues
   ];
+
+  // Filter other users for the New Chat selector modal
+  const filteredNewChatEmployees = allOtherUsers.filter((u) => {
+    // 1. Branch Filter
+    if (newChatBranchFilter !== 'all') {
+      if (newChatBranchFilter === 'admin') {
+        if (u.role !== 'admin' && u.username?.toLowerCase() !== 'ahmed') return false;
+      } else {
+        const mainBranchMatch = u.branch === newChatBranchFilter;
+        const allowedMatch = Array.isArray(u.allowed_branches) && u.allowed_branches.includes(newChatBranchFilter as Branch);
+        const isAllBranches = u.branch === 'كافة الفروع';
+        if (!mainBranchMatch && !allowedMatch && !isAllBranches) return false;
+      }
+    }
+
+    // 2. Search query (by name)
+    if (newChatSearchTerm.trim()) {
+      const q = newChatSearchTerm.trim().toLowerCase();
+      const matchName = u.displayName?.toLowerCase().includes(q);
+      const matchBranch = u.branch?.toLowerCase().includes(q);
+      if (!matchName && !matchBranch) return false;
+    }
+
+    return true;
+  });
+
+  const handleStartNewChat = (targetUser: AppUser) => {
+    selectPrivateChat(targetUser);
+    setIsNewChatModalOpen(false);
+    setNewChatSearchTerm('');
+    setNewChatBranchFilter('all');
+  };
 
   // Branch filter counts for badges
   const getBranchCount = (filterKey: string) => {
@@ -296,6 +503,20 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
     if (filterKey === 'admin') return allOtherUsers.filter(u => u.role === 'admin' || u.username?.toLowerCase() === 'ahmed').length;
     if (filterKey === 'كول سنتر') return allOtherUsers.filter(u => u.role === 'call_center' || u.branch?.includes('كول سنتر') || u.displayName?.includes('كول سنتر')).length;
     return allOtherUsers.filter(u => u.branch === filterKey || (Array.isArray(u.allowed_branches) && u.allowed_branches.includes(filterKey as Branch)) || u.branch === 'كافة الفروع').length;
+  };
+
+  const getBranchUnreadCount = (filterKey: string) => {
+    let usersToCount: AppUser[] = [];
+    if (filterKey === 'all') {
+      usersToCount = [GENERAL_CHAT_USER, ...allOtherUsers];
+    } else if (filterKey === 'admin') {
+      usersToCount = allOtherUsers.filter(u => u.role === 'admin' || u.username?.toLowerCase() === 'ahmed');
+    } else if (filterKey === 'كول سنتر') {
+      usersToCount = allOtherUsers.filter(u => u.role === 'call_center' || u.branch?.includes('كول سنتر') || u.displayName?.includes('كول سنتر'));
+    } else {
+      usersToCount = allOtherUsers.filter(u => u.branch === filterKey || (Array.isArray(u.allowed_branches) && u.allowed_branches.includes(filterKey as Branch)) || u.branch === 'كافة الفروع');
+    }
+    return usersToCount.reduce((sum, u) => sum + getConversationUnreadCount(u), 0);
   };
 
   const isGeneralChatSelected = activePrivateUser?.id === 'general_chat' || activePrivateUser?.username === 'general';
@@ -498,101 +719,25 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
     }
   };
 
+  // Automatically mark the active conversation as read when selected or when new messages arrive while viewing it
+  useEffect(() => {
+    if (activePrivateUser) {
+      const isGeneral = activePrivateUser.id === 'general_chat' || activePrivateUser.username === 'general';
+      const convKey = isGeneral ? 'general_chat' : (activePrivateUser.id || activePrivateUser.username || '');
+      if (convKey) {
+        markChatAsRead(convKey);
+      }
+    }
+  }, [activePrivateUser?.id, activePrivateUser?.username, messages.length]);
+
   const selectPrivateChat = (u: AppUser) => {
     setActivePrivateUser(u);
     setMobileActiveView('chat');
-  };
-
-  // Helper to format timestamps for chat preview
-  const formatMessageTime = (isoString?: string) => {
-    if (!isoString) return '';
-    try {
-      const d = new Date(isoString);
-      const now = new Date();
-      const isToday = d.toDateString() === now.toDateString();
-      if (isToday) {
-        return d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-      }
-      return d.toLocaleDateString('ar-EG', { month: 'numeric', day: 'numeric' });
-    } catch {
-      return '';
+    const isGeneral = u.id === 'general_chat' || u.username === 'general';
+    const convKey = isGeneral ? 'general_chat' : (u.id || u.username || '');
+    if (convKey) {
+      markChatAsRead(convKey);
     }
-  };
-
-  // Get last message with a specific user or general chat for conversation list preview
-  const getLastMessageForUser = (targetUser: AppUser) => {
-    const isTargetGeneral = targetUser.id === 'general_chat' || targetUser.username === 'general';
-    
-    const myIdStr = String(myId || '').trim().toLowerCase();
-    const myUsernameStr = String(currentUser?.username || '').trim().toLowerCase();
-    const myNameStr = String(myName || '').trim().toLowerCase();
-    const myIds = [myIdStr, myUsernameStr, myNameStr].filter(Boolean);
-
-    const list = messages.filter((m) => {
-      if (!m) return false;
-
-      // check deleted for me
-      if (Array.isArray(m.deleted_for)) {
-        if (m.deleted_for.some(delId => myIds.includes(String(delId).toLowerCase()))) return false;
-      }
-
-      if (isTargetGeneral) {
-        return !m.recipient_id || m.recipient_id === 'general' || m.recipient_id === 'all';
-      }
-
-      const otherId = String(targetUser.id || '').trim().toLowerCase();
-      const otherUsername = String(targetUser.username || '').trim().toLowerCase();
-      const otherName = String(targetUser.displayName || '').trim().toLowerCase();
-
-      const authorIdStr = String(m.author_id || '').trim().toLowerCase();
-      const authorStr = String(m.author || '').trim().toLowerCase();
-      const recipientIdStr = String(m.recipient_id || '').trim().toLowerCase();
-      const recipientNameStr = String(m.recipient_name || '').trim().toLowerCase();
-
-      const isFromMe = authorIdStr === myIdStr || authorIdStr === myUsernameStr || authorStr === myNameStr || authorStr === myUsernameStr;
-      const isFromOther = authorIdStr === otherId || authorIdStr === otherUsername || authorStr === otherName || authorStr === otherUsername;
-
-      const isToOther = recipientIdStr === otherId || recipientIdStr === otherUsername || recipientNameStr === otherName || recipientNameStr === otherUsername;
-      const isToMe = recipientIdStr === myIdStr || recipientIdStr === myUsernameStr || recipientNameStr === myNameStr || recipientNameStr === myUsernameStr;
-
-      return (isFromMe && isToOther) || (isFromOther && isToMe);
-    });
-
-    return list[0] || null;
-  };
-
-  // Get message count for target conversation
-  const getConversationMessageCount = (targetUser: AppUser) => {
-    const isTargetGeneral = targetUser.id === 'general_chat' || targetUser.username === 'general';
-    const myIdStr = String(myId || '').trim().toLowerCase();
-    const myUsernameStr = String(currentUser?.username || '').trim().toLowerCase();
-    const myNameStr = String(myName || '').trim().toLowerCase();
-    const myIds = [myIdStr, myUsernameStr, myNameStr].filter(Boolean);
-
-    return messages.filter((m) => {
-      if (!m) return false;
-      if (Array.isArray(m.deleted_for) && m.deleted_for.some(delId => myIds.includes(String(delId).toLowerCase()))) return false;
-
-      if (isTargetGeneral) {
-        return !m.recipient_id || m.recipient_id === 'general' || m.recipient_id === 'all';
-      }
-
-      const otherId = String(targetUser.id || '').trim().toLowerCase();
-      const otherUsername = String(targetUser.username || '').trim().toLowerCase();
-      const otherName = String(targetUser.displayName || '').trim().toLowerCase();
-
-      const authorIdStr = String(m.author_id || '').trim().toLowerCase();
-      const authorStr = String(m.author || '').trim().toLowerCase();
-      const recipientIdStr = String(m.recipient_id || '').trim().toLowerCase();
-      const recipientNameStr = String(m.recipient_name || '').trim().toLowerCase();
-
-      const isFromMe = authorIdStr === myIdStr || authorIdStr === myUsernameStr || authorStr === myNameStr || authorStr === myUsernameStr;
-      const isFromOther = authorIdStr === otherId || authorIdStr === otherUsername || authorStr === otherName || authorStr === otherUsername;
-      const isToOther = recipientIdStr === otherId || recipientIdStr === otherUsername || recipientNameStr === otherName || recipientNameStr === otherUsername;
-      const isToMe = recipientIdStr === myIdStr || recipientIdStr === myUsernameStr || recipientNameStr === myNameStr || recipientNameStr === myUsernameStr;
-
-      return (isFromMe && isToOther) || (isFromOther && isToMe);
-    }).length;
   };
 
   // WhatsApp-Style Message Deletion Handlers
@@ -646,7 +791,7 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
     const msgId = messageToDelete.id;
     const tombstoneMsg: Partial<TeamMessage> = {
       is_deleted_for_everyone: true,
-      content: '🚫 تم حذف هذه الرسالة',
+      content: 'تم حذف هذه الرسالة',
     };
 
     // Update local state immediately
@@ -729,6 +874,7 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
             { id: 'admin', label: 'الإدارة' },
           ].map((tab) => {
             const count = getBranchCount(tab.id);
+            const branchUnread = getBranchUnreadCount(tab.id);
             const isActive = selectedBranchFilter === tab.id;
             return (
               <button
@@ -742,13 +888,17 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                 }`}
               >
                 <span>{tab.label}</span>
-                {count > 0 && (
+                {branchUnread > 0 ? (
+                  <span className="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-black bg-red-800 text-white shadow-xs animate-pulse">
+                    {branchUnread}
+                  </span>
+                ) : count > 0 ? (
                   <span className={`text-[9px] px-1.5 py-0.2 rounded-md font-mono ${
                     isActive ? 'bg-stone-800 text-amber-300' : 'bg-stone-100 text-stone-600'
                   }`}>
                     {count}
                   </span>
-                )}
+                ) : null}
               </button>
             );
           })}
@@ -766,7 +916,8 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
           {conversationList.map((u) => {
             const isGeneral = u.id === 'general_chat';
             const lastMsg = getLastMessageForUser(u);
-            const msgCount = getConversationMessageCount(u);
+            const unreadCount = getConversationUnreadCount(u);
+            const hasUnread = unreadCount > 0;
 
             return (
               <button
@@ -774,38 +925,24 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                 type="button"
                 onClick={() => selectPrivateChat(u)}
                 className={`w-full flex items-center justify-between p-3.5 hover:bg-stone-50 active:bg-stone-100 transition text-right ${
-                  isGeneral ? 'bg-amber-50/40 border-r-4 border-r-amber-500' : ''
+                  isGeneral 
+                    ? 'bg-amber-50/40 border-r-4 border-r-amber-500' 
+                    : hasUnread 
+                    ? 'bg-red-50/30 border-r-4 border-r-red-800' 
+                    : ''
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  {/* Avatar */}
-                  <div className="relative shrink-0">
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm font-black shadow-xs ${
-                      isGeneral
-                        ? 'bg-amber-500 text-stone-950 border border-amber-400 shadow-sm'
-                        : u.role === 'admin'
-                        ? 'bg-amber-100 text-amber-950 border border-amber-300'
-                        : u.role === 'call_center' || u.displayName?.includes('كول سنتر')
-                        ? 'bg-blue-100 text-blue-950 border border-blue-200'
-                        : 'bg-stone-100 text-stone-800 border border-stone-200'
-                    }`}>
-                      {isGeneral ? (
-                        <Users className="w-5 h-5 text-stone-950" />
-                      ) : u.role === 'admin' ? (
-                        '👑'
-                      ) : (
-                        u.displayName.slice(0, 1) || 'م'
-                      )}
-                    </div>
-                    <span className={`w-2.5 h-2.5 rounded-full border-2 border-white absolute -bottom-0.5 -right-0.5 ${
-                      isGeneral ? 'bg-amber-400' : 'bg-emerald-500'
-                    }`}></span>
-                  </div>
-
                   {/* User Info & Last Message Snippet */}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className={`text-xs truncate ${isGeneral ? 'font-black text-amber-950' : 'font-black text-stone-950'}`}>
+                      <span className={`text-xs truncate ${
+                        isGeneral 
+                          ? 'font-black text-amber-950' 
+                          : hasUnread 
+                          ? 'font-black text-red-950 text-sm' 
+                          : 'font-black text-stone-900'
+                      }`}>
                         {u.displayName}
                       </span>
                       <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
@@ -817,11 +954,13 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                           ? 'bg-blue-100 text-blue-900'
                           : 'bg-stone-100 text-stone-600'
                       }`}>
-                        {isGeneral ? '📌 مثبتة' : (u.branch || (u.role === 'admin' ? 'الإدارة' : 'كافة الفروع'))}
+                        {isGeneral ? 'مثبتة' : (u.branch || (u.role === 'admin' ? 'الإدارة' : 'كافة الفروع'))}
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-stone-500 truncate mt-0.5 font-medium">
+                    <p className={`text-[11px] truncate mt-0.5 ${
+                      hasUnread ? 'text-stone-900 font-black' : 'text-stone-500 font-medium'
+                    }`}>
                       {lastMsg ? (
                         <span className={lastMsg.is_deleted_for_everyone ? 'italic text-stone-400' : ''}>
                           {lastMsg.author_id === myId || lastMsg.author === myName ? 'أنت: ' : `${lastMsg.author}: `}
@@ -834,19 +973,20 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-1 shrink-0 mr-2">
-                  <span className="text-[9px] text-stone-400 font-mono">
+                <div className="flex flex-col items-end gap-1.5 shrink-0 mr-2">
+                  <span className={`text-[10px] font-mono ${
+                    hasUnread ? 'text-red-700 font-black' : 'text-stone-400'
+                  }`}>
                     {formatMessageTime(lastMsg?.created_at)}
                   </span>
                   <div className="flex items-center gap-1">
-                    {msgCount > 0 && (
-                      <span className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-md ${
-                        isGeneral ? 'bg-amber-200 text-amber-950' : 'bg-stone-100 text-stone-700'
-                      }`}>
-                        {msgCount}
+                    {hasUnread ? (
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-mono font-black rounded-full bg-red-800 text-white shadow-xs ring-2 ring-white animate-in zoom-in-75">
+                        {unreadCount > 99 ? '+99' : unreadCount}
                       </span>
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-stone-400 rotate-180" />
                     )}
-                    <ChevronRight className="w-3.5 h-3.5 text-stone-400 rotate-180" />
                   </div>
                 </div>
               </button>
@@ -859,6 +999,23 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
               <p className="text-xs font-bold">لا يوجد موظفون مطابقون لهذا البحث أو الفرع.</p>
             </div>
           )}
+        </div>
+
+        {/* Mobile Floating Action Button (FAB) - Red / Brand Style */}
+        <div className="fixed bottom-6 right-6 z-40 lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setNewChatSearchTerm('');
+              setNewChatBranchFilter('all');
+              setIsNewChatModalOpen(true);
+            }}
+            className="w-14 h-14 rounded-full bg-red-800 hover:bg-red-700 active:scale-95 text-white shadow-2xl shadow-red-950/40 flex items-center justify-center transition-all duration-200 border-2 border-amber-400/40 cursor-pointer group"
+            title="بدء محادثة جديدة"
+            aria-label="بدء محادثة جديدة"
+          >
+            <MessageSquarePlus className="w-6 h-6 text-white group-hover:scale-110 transition-transform" />
+          </button>
         </div>
 
       </div>
@@ -884,20 +1041,6 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                   <ArrowRight className="w-4 h-4" />
                   <span className="text-[11px]">المحادثات</span>
                 </button>
-
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black shrink-0 text-xs ${
-                  isGeneralChatSelected
-                    ? 'bg-amber-500 text-stone-950'
-                    : 'bg-stone-800 border border-stone-700 text-amber-400'
-                }`}>
-                  {isGeneralChatSelected ? (
-                    <Users className="w-4 h-4 text-stone-950" />
-                  ) : activePrivateUser.role === 'admin' ? (
-                    '👑'
-                  ) : (
-                    activePrivateUser.displayName.slice(0, 1) || 'م'
-                  )}
-                </div>
 
                 <div className="min-w-0">
                   <h3 className="text-xs font-black text-white truncate">
@@ -941,7 +1084,7 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                             معلق
                           </span>
                         ) : (
-                          <span className="bg-emerald-100 text-emerald-900 text-[9px] font-black px-2 py-0.5 rounded-md">
+                          <span className="bg-stone-900 text-amber-300 text-[9px] font-black px-2 py-0.5 rounded-md border border-stone-700">
                             تم الاعتماد
                           </span>
                         )}
@@ -960,16 +1103,16 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                             setResolvingRequest(reqInfo);
                             setIsResolveModalOpen(true);
                           }}
-                          className="w-full py-2 bg-gradient-to-r from-emerald-700 to-teal-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm"
+                          className="w-full py-2 bg-gradient-to-r from-red-800 to-red-900 hover:from-red-700 hover:to-red-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
                         >
                           <Receipt className="w-3.5 h-3.5 text-amber-300" />
-                          <span>توفير ورفع الإشعار 📥</span>
+                          <span>توفير ورفع الإشعار</span>
                         </button>
                       ) : (
-                        <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-950 space-y-1">
+                        <div className="p-2 bg-stone-50 border border-stone-200 rounded-xl text-[11px] text-stone-900 space-y-1">
                           <p>تم توفير الإشعار بواسطة: <strong>{reqInfo.resolved_by}</strong></p>
                           {reqInfo.resolved_amount && (
-                            <p className="font-bold text-emerald-800 font-mono">{reqInfo.resolved_amount} ج.م ({reqInfo.resolved_wallet || 'محفظة'})</p>
+                            <p className="font-bold text-red-800 font-mono">{reqInfo.resolved_amount} ج.م ({reqInfo.resolved_wallet || 'محفظة'})</p>
                           )}
                         </div>
                       )}
@@ -1020,30 +1163,35 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
             </div>
 
             {/* Mobile Bottom Message Composer */}
-            <form onSubmit={handleSendMessage} className="p-2.5 bg-white border-t border-stone-200 shrink-0 flex items-center gap-1.5">
+            <form onSubmit={handleSendMessage} className="p-2.5 bg-white border-t border-stone-200 shrink-0 flex items-center gap-2">
               <input
                 type="text"
                 value={msgText}
                 onChange={(e) => setMsgText(e.target.value)}
-                placeholder={`رسالة إلى ${activePrivateUser.displayName}...`}
-                className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3.5 py-2 text-xs font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
+                placeholder="اكتب رسالة..."
+                className="flex-1 min-w-0 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-xs font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700 shadow-inner"
               />
 
-              <button
-                type="button"
-                onClick={() => setIsRequestModalOpen(true)}
-                className="p-2 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 shrink-0"
-                title="طلب إشعار تحويل"
-              >
-                <FileQuestion className="w-4 h-4 text-amber-800" />
-              </button>
-
+              {/* Swapped: Send button first */}
               <button
                 type="submit"
                 disabled={isPostingMsg || !msgText.trim()}
-                className="p-2 bg-red-900 active:scale-95 disabled:opacity-50 text-white rounded-xl font-black text-xs flex items-center justify-center shrink-0 shadow-sm"
+                className="px-3 py-2 bg-gradient-to-r from-red-800 to-rose-900 active:scale-95 disabled:opacity-50 text-white rounded-xl font-black text-xs flex items-center justify-center gap-1 shrink-0 shadow-sm cursor-pointer"
+                title="إرسال الرسالة"
               >
-                <Send className="w-4 h-4 text-amber-300" />
+                <Send className="w-3.5 h-3.5 text-amber-300" />
+                <span>إرسال</span>
+              </button>
+
+              {/* Swapped: Request receipt button second with clear legible sizing */}
+              <button
+                type="button"
+                onClick={() => setIsRequestModalOpen(true)}
+                className="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 border border-amber-300 shrink-0 flex items-center gap-1.5 font-black text-xs shadow-xs cursor-pointer"
+                title="طلب إشعار تحويل"
+              >
+                <FileQuestion className="w-4 h-4 text-amber-800" />
+                <span className="whitespace-nowrap">طلب إشعار</span>
               </button>
             </form>
 
@@ -1069,6 +1217,19 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                   المحادثات ({conversationList.length})
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewChatSearchTerm('');
+                  setNewChatBranchFilter('all');
+                  setIsNewChatModalOpen(true);
+                }}
+                className="bg-red-800 hover:bg-red-700 active:scale-95 text-white px-2.5 py-1 rounded-xl text-[11px] font-black flex items-center gap-1.5 shadow-xs transition hover:shadow-sm cursor-pointer"
+                title="بدء محادثة جديدة مع موظف أو فرع"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
+                <span>بدء محادثة</span>
+              </button>
             </div>
 
             {/* Quick Search for Colleagues */}
@@ -1103,6 +1264,7 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                 { id: 'admin', label: 'الإدارة' },
               ].map((tab) => {
                 const count = getBranchCount(tab.id);
+                const branchUnread = getBranchUnreadCount(tab.id);
                 const isActive = selectedBranchFilter === tab.id;
                 return (
                   <button
@@ -1116,13 +1278,17 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                     }`}
                   >
                     <span>{tab.label}</span>
-                    {count > 0 && (
+                    {branchUnread > 0 ? (
+                      <span className="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-black bg-red-800 text-white shadow-xs animate-pulse">
+                        {branchUnread}
+                      </span>
+                    ) : count > 0 ? (
                       <span className={`text-[9px] px-1 py-0.2 rounded-md font-mono ${
                         isActive ? 'bg-stone-800 text-amber-300' : 'bg-stone-200 text-stone-700'
                       }`}>
                         {count}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                 );
               })}
@@ -1134,7 +1300,8 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                 const isGeneral = u.id === 'general_chat';
                 const isSelected = activePrivateUser?.id === u.id;
                 const lastMsg = getLastMessageForUser(u);
-                const msgCount = getConversationMessageCount(u);
+                const unreadCount = getConversationUnreadCount(u);
+                const hasUnread = unreadCount > 0;
 
                 return (
                   <button
@@ -1146,40 +1313,32 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                         ? 'bg-red-900 text-white shadow-xs font-black'
                         : isGeneral
                         ? 'bg-amber-50/80 hover:bg-amber-100/70 text-stone-900 border border-amber-200/80'
+                        : hasUnread
+                        ? 'bg-red-50/50 hover:bg-red-100/60 text-stone-900 border border-red-200/80'
                         : 'hover:bg-stone-100 text-stone-800 border border-transparent'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 ${
-                        isSelected 
-                          ? 'bg-amber-400 text-stone-950' 
-                          : isGeneral
-                          ? 'bg-amber-500 text-stone-950 shadow-xs'
-                          : u.role === 'admin' 
-                          ? 'bg-amber-100 text-amber-950 border border-amber-300' 
-                          : u.role === 'call_center' || u.displayName?.includes('كول سنتر')
-                          ? 'bg-blue-100 text-blue-950 border border-blue-200'
-                          : 'bg-stone-200 text-stone-700'
-                      }`}>
-                        {isGeneral ? (
-                          <Users className="w-4 h-4 text-stone-950" />
-                        ) : u.role === 'admin' ? (
-                          '👑'
-                        ) : (
-                          u.displayName.slice(0, 1) || 'م'
-                        )}
-                      </div>
-
                       <div className="min-w-0 text-right">
                         <div className="flex items-center gap-1.5">
-                          <span className="block font-bold truncate leading-tight">{u.displayName}</span>
+                          <span className={`block truncate leading-tight ${
+                            hasUnread && !isSelected ? 'font-black text-stone-950' : 'font-bold'
+                          }`}>
+                            {u.displayName}
+                          </span>
                           {isGeneral && !isSelected && (
                             <span className="text-[9px] font-black bg-amber-200 text-amber-950 px-1 py-0.2 rounded">
                               مثبتة
                             </span>
                           )}
                         </div>
-                        <span className={`text-[10px] block truncate ${isSelected ? 'text-stone-300' : 'text-stone-500'}`}>
+                        <span className={`text-[10px] block truncate ${
+                          isSelected 
+                            ? 'text-stone-300' 
+                            : hasUnread 
+                            ? 'text-stone-900 font-bold' 
+                            : 'text-stone-500'
+                        }`}>
                           {lastMsg ? (
                             <span className={lastMsg.is_deleted_for_everyone ? 'italic text-stone-400' : ''}>
                               {lastMsg.author_id === myId || lastMsg.author === myName ? 'أنت: ' : `${lastMsg.author}: `}
@@ -1194,15 +1353,21 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
 
                     <div className="flex flex-col items-end gap-1 shrink-0 mr-1">
                       {lastMsg && (
-                        <span className={`text-[9px] font-mono ${isSelected ? 'text-stone-300' : 'text-stone-400'}`}>
+                        <span className={`text-[9px] font-mono ${
+                          isSelected 
+                            ? 'text-stone-300' 
+                            : hasUnread 
+                            ? 'text-red-700 font-bold' 
+                            : 'text-stone-400'
+                        }`}>
                           {formatMessageTime(lastMsg.created_at)}
                         </span>
                       )}
-                      {msgCount > 0 && (
-                        <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded-md ${
-                          isSelected ? 'bg-stone-800 text-amber-300' : 'bg-stone-200 text-stone-700'
+                      {hasUnread && (
+                        <span className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-mono font-black rounded-full shadow-xs animate-in zoom-in-75 ${
+                          isSelected ? 'bg-amber-400 text-stone-950 font-black ring-2 ring-red-950' : 'bg-red-800 text-white ring-2 ring-white'
                         }`}>
-                          {msgCount}
+                          {unreadCount > 99 ? '+99' : unreadCount}
                         </span>
                       )}
                     </div>
@@ -1230,19 +1395,6 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
               {/* Desktop Chat Header */}
               <div className="p-3.5 bg-stone-900 text-white flex items-center justify-between border-b border-stone-800 shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black shrink-0 ${
-                    isGeneralChatSelected 
-                      ? 'bg-amber-500 text-stone-950 font-black' 
-                      : 'bg-stone-800 border border-stone-700 text-amber-400'
-                  }`}>
-                    {isGeneralChatSelected ? (
-                      <Users className="w-5 h-5 text-stone-950" />
-                    ) : activePrivateUser.role === 'admin' ? (
-                      '👑'
-                    ) : (
-                      activePrivateUser.displayName.slice(0, 1) || 'م'
-                    )}
-                  </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-black text-white">{activePrivateUser.displayName}</h3>
@@ -1276,12 +1428,12 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                         className={`p-4 rounded-2xl border-2 shadow-sm space-y-3 transition ${
                           isPending 
                             ? 'bg-amber-50/60 border-amber-400' 
-                            : 'bg-emerald-50/50 border-emerald-400'
+                            : 'bg-stone-50 border-stone-300'
                         }`}
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <FileQuestion className={`w-5 h-5 ${isPending ? 'text-amber-700' : 'text-emerald-700'}`} />
+                            <FileQuestion className={`w-5 h-5 ${isPending ? 'text-amber-700' : 'text-stone-800'}`} />
                             <h4 className="text-xs font-black text-stone-900">
                               طلب إشعار تحويل للطلب رقم: <span className="font-mono text-red-800 text-sm">#{reqInfo.order_num}</span>
                             </h4>
@@ -1296,8 +1448,8 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                                 ⏳ قيد الانتظار
                               </span>
                             ) : (
-                              <span className="bg-emerald-600 text-white font-black text-[10px] px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
-                                <CheckCircle2 className="w-3 h-3" />
+                              <span className="bg-stone-900 text-amber-300 font-black text-[10px] px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1 border border-stone-700">
+                                <CheckCircle2 className="w-3 h-3 text-amber-400" />
                                 <span>تم التوفير والاعتماد</span>
                               </span>
                             )}
@@ -1344,13 +1496,13 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
 
                         {/* If Resolved: Show Details & View Button */}
                         {!isPending && (
-                          <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2 text-xs">
-                            <div className="flex items-center justify-between flex-wrap gap-2 text-emerald-950 font-medium">
+                          <div className="bg-white p-3 rounded-xl border border-stone-200 space-y-2 text-xs">
+                            <div className="flex items-center justify-between flex-wrap gap-2 text-stone-900 font-medium">
                               <span>
                                 تم توفير ورفع الإشعار بواسطة: <strong>{reqInfo.resolved_by}</strong> ({new Date(reqInfo.resolved_at || '').toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })})
                               </span>
                               {reqInfo.resolved_amount && (
-                                <span className="font-black text-emerald-800 font-mono">
+                                <span className="font-black text-red-800 font-mono">
                                   {reqInfo.resolved_amount} ج.م ({reqInfo.resolved_wallet || 'محفظة'})
                                 </span>
                               )}
@@ -1377,10 +1529,10 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                                     });
                                   }
                                 }}
-                                className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-black text-xs px-4 py-2 rounded-lg transition shadow-xs"
+                                className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-red-800 hover:bg-red-700 active:scale-95 text-white font-black text-xs px-4 py-2 rounded-lg transition shadow-xs cursor-pointer"
                               >
                                 <Receipt className="w-3.5 h-3.5 text-amber-300" />
-                                <span>معاينة الإيصال المسجل بالسجلات 👁️</span>
+                                <span>معاينة الإيصال المسجل بالسجلات</span>
                               </button>
                             )}
                           </div>
@@ -1399,10 +1551,10 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                                 setResolvingRequest(reqInfo);
                                 setIsResolveModalOpen(true);
                               }}
-                              className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 active:scale-95 text-white font-black text-xs px-4 py-2 rounded-xl shadow-md transition"
+                              className="flex items-center gap-1.5 bg-gradient-to-r from-red-800 to-red-900 hover:from-red-700 hover:to-red-800 active:scale-95 text-white font-black text-xs px-4 py-2 rounded-xl shadow-md transition cursor-pointer"
                             >
                               <Receipt className="w-3.5 h-3.5 text-amber-300" />
-                              <span>توفير ورفع الإشعار 📥</span>
+                              <span>توفير ورفع الإشعار</span>
                             </button>
                           </div>
                         )}
@@ -1475,26 +1627,28 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
                     placeholder={`اكتب رسالة إلى ${activePrivateUser.displayName}...`}
-                    className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700 shadow-inner"
+                    className="flex-1 min-w-0 bg-stone-50 border border-stone-300 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700 shadow-inner"
                   />
 
-                  <button
-                    type="button"
-                    onClick={() => setIsRequestModalOpen(true)}
-                    className="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 p-2.5 rounded-xl transition text-xs font-black shrink-0 flex items-center gap-1"
-                    title="طلب إشعار تحويل"
-                  >
-                    <FileQuestion className="w-4 h-4 text-amber-800" />
-                    <span className="hidden sm:inline text-xs">طلب إشعار</span>
-                  </button>
-
+                  {/* Swapped: Send button first */}
                   <button
                     type="submit"
                     disabled={isPostingMsg || !msgText.trim()}
-                    className="bg-gradient-to-r from-red-800 to-rose-900 hover:from-red-700 hover:to-rose-800 active:scale-95 disabled:opacity-50 text-white p-2.5 sm:px-5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md shadow-red-950/20 transition shrink-0"
+                    className="bg-gradient-to-r from-red-800 to-rose-900 hover:from-red-700 hover:to-rose-800 active:scale-95 disabled:opacity-50 text-white p-2.5 sm:px-5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md shadow-red-950/20 transition shrink-0 cursor-pointer"
                   >
                     <Send className="w-4 h-4 text-amber-300" />
-                    <span className="hidden sm:inline">إرسال</span>
+                    <span>إرسال</span>
+                  </button>
+
+                  {/* Swapped: Request Receipt button second */}
+                  <button
+                    type="button"
+                    onClick={() => setIsRequestModalOpen(true)}
+                    className="bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 border border-amber-300 p-2.5 sm:px-4 rounded-xl transition text-xs font-black shrink-0 flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    title="طلب إشعار تحويل"
+                  >
+                    <FileQuestion className="w-4 h-4 text-amber-800" />
+                    <span className="whitespace-nowrap">طلب إشعار</span>
                   </button>
                 </div>
               </form>
@@ -1595,6 +1749,156 @@ export const TeamBoardView: React.FC<TeamBoardViewProps> = ({
         onResolveSuccess={handleResolveSuccess}
         currentUser={currentUser}
       />
+
+      {/* Modal 3: Start New Chat / Select Colleague Modal */}
+      {isNewChatModalOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col sm:items-center sm:justify-center bg-stone-950/75 sm:backdrop-blur-xs sm:p-4 animate-in fade-in" dir="rtl">
+          <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[85vh] sm:max-w-lg rounded-none sm:rounded-3xl flex flex-col shadow-2xl sm:border sm:border-stone-200 overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+            
+            {/* Modal Header (Mobile App Bar / Dialog Header) */}
+            <div className="bg-stone-900 text-white px-4 py-3 sm:py-4 flex items-center justify-between border-b border-stone-800 shrink-0 select-none">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsNewChatModalOpen(false)}
+                  aria-label="رجوع"
+                  className="sm:hidden -mr-1 p-2 rounded-xl text-stone-300 hover:text-white hover:bg-stone-800 active:scale-95 transition"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-red-950/80 border border-red-800/60 text-amber-300 flex items-center justify-center shadow-xs shrink-0">
+                  <MessageSquarePlus className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-white truncate">بدء محادثة خاصة جديدة</h3>
+                  <p className="text-[10px] sm:text-xs text-stone-400 truncate">اختر زميلاً للتواصل المباشر</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewChatModalOpen(false)}
+                className="hidden sm:flex w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 active:scale-95 text-stone-300 items-center justify-center transition cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Search and Filters Section (Sticky Top) */}
+            <div className="p-3 sm:p-3.5 bg-stone-50 border-b border-stone-200 space-y-2.5 shrink-0">
+              {/* Search Bar - No autofocus so keyboard doesn't jump automatically on mobile */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-stone-400 absolute right-3.5 top-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={newChatSearchTerm}
+                  onChange={(e) => setNewChatSearchTerm(e.target.value)}
+                  placeholder="بحث باسم الزميل أو الفرع..."
+                  className="w-full bg-white border border-stone-200 rounded-xl sm:rounded-2xl pr-10 pl-9 py-2.5 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-red-800 shadow-xs"
+                />
+                {newChatSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setNewChatSearchTerm('')}
+                    className="absolute left-3 top-2.5 text-xs text-stone-400 hover:text-stone-700 w-5 h-5 flex items-center justify-center rounded-full bg-stone-100 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* Branch Filter Chips */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs font-bold -mx-1 px-1">
+                {[
+                  { id: 'all', label: 'الكل' },
+                  { id: 'عصافرة', label: 'عصافرة' },
+                  { id: 'ميامي', label: 'ميامي' },
+                  { id: 'سان ستيفانو', label: 'سان ستيفانو' },
+                  { id: 'admin', label: 'الإدارة' },
+                ].map((tab) => {
+                  const isActive = newChatBranchFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setNewChatBranchFilter(tab.id)}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl transition text-[11px] font-bold shadow-xs cursor-pointer ${
+                        isActive
+                          ? 'bg-red-800 text-white font-black'
+                          : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Contacts / Employees List (Scrollable taking full remaining height on mobile) */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-3 divide-y divide-stone-100 space-y-1">
+              {filteredNewChatEmployees.map((u) => {
+                const isAdmin = u.role === 'admin' || u.username?.toLowerCase() === 'ahmed';
+                const unreadCount = getConversationUnreadCount(u);
+
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => handleStartNewChat(u)}
+                    className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-stone-50 active:bg-stone-100 transition text-right group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-black text-stone-900 text-xs sm:text-sm truncate">
+                        {u.displayName}
+                      </span>
+                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${
+                        isAdmin
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : 'bg-stone-100 text-stone-600 border border-stone-200'
+                      }`}>
+                        {isAdmin ? 'الإدارة العامة' : (u.branch || 'كافة الفروع')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 mr-2">
+                      {unreadCount > 0 && (
+                        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-[10px] font-mono font-black rounded-full bg-red-800 text-white shadow-xs ring-2 ring-white">
+                          {unreadCount > 99 ? '+99' : unreadCount}
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-red-800 bg-red-50 hover:bg-red-800 hover:text-white border border-red-200/70 px-3.5 py-1.5 rounded-xl group-hover:bg-red-800 group-hover:text-white transition">
+                        محادثة
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* No results */}
+              {filteredNewChatEmployees.length === 0 && (
+                <div className="text-center py-16 text-stone-400 space-y-2">
+                  <User className="w-10 h-10 mx-auto text-stone-300" />
+                  <p className="text-xs font-bold text-stone-700">لا يوجد موظف يطابق البحث</p>
+                  <p className="text-[11px] text-stone-400">جرب البحث باسم آخر أو اختيار فرع مختلف</p>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer (Desktop only or Clean Cancel) */}
+            <div className="hidden sm:flex p-3 bg-stone-50 border-t border-stone-200 items-center justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsNewChatModalOpen(false)}
+                className="px-5 py-2 bg-stone-200 hover:bg-stone-300 active:scale-95 text-stone-800 font-bold text-xs rounded-xl transition cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -592,7 +592,7 @@ export const ImageScanner: React.FC<ImageScannerProps> = ({
               extractImageFromDataTransfer(e.dataTransfer);
             }
           }}
-          className="border-2 border-dashed border-stone-300 hover:border-red-700 bg-stone-50/80 hover:bg-stone-100/90 rounded-2xl p-4 sm:p-7 text-center transition-all"
+          className="border-2 border-dashed border-stone-300 hover:border-red-700 bg-stone-50/80 hover:bg-stone-100/90 rounded-2xl p-3 sm:p-5 text-center transition-all"
         >
           {/* File Picker */}
           <input
@@ -613,16 +613,16 @@ export const ImageScanner: React.FC<ImageScannerProps> = ({
             onChange={handleFileChange}
           />
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 w-full">
             {/* Upload from Gallery / Files */}
             <button
               id="upload-file-btn"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-stone-900 hover:bg-stone-800 active:scale-95 text-white font-black text-xs sm:text-sm px-5 py-3 sm:py-2.5 rounded-xl shadow-md border border-stone-700 transition"
+              className="w-full flex items-center justify-center gap-2 bg-stone-900 hover:bg-stone-800 active:scale-95 text-white font-black text-xs sm:text-sm px-3 py-2.5 sm:py-3 rounded-xl shadow-md border border-stone-700 transition"
             >
-              <Upload className="w-4 h-4 text-amber-400" />
-              <span>اختيار صورة</span>
+              <Upload className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="truncate">اختيار صورة</span>
             </button>
 
             {/* Live Web Scanner / Camera */}
@@ -630,21 +630,10 @@ export const ImageScanner: React.FC<ImageScannerProps> = ({
               id="open-camera-btn"
               type="button"
               onClick={() => startCamera()}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-red-800 to-rose-900 hover:from-red-700 hover:to-rose-800 active:scale-95 text-white font-black text-xs sm:text-sm px-5 py-3 sm:py-2.5 rounded-xl shadow-md shadow-red-950/30 border border-amber-400/20 transition"
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-red-800 to-rose-900 hover:from-red-700 hover:to-rose-800 active:scale-95 text-white font-black text-xs sm:text-sm px-3 py-2.5 sm:py-3 rounded-xl shadow-md shadow-red-950/30 border border-amber-400/20 transition"
             >
-              <Maximize2 className="w-4 h-4 text-amber-300" />
-              <span>فتح الكاميرا المباشرة</span>
-            </button>
-
-            {/* Native Mobile Camera Button */}
-            <button
-              id="native-camera-btn"
-              type="button"
-              onClick={() => nativeCameraInputRef.current?.click()}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-stone-950 font-black text-xs sm:text-sm px-4 py-3 sm:py-2.5 rounded-xl shadow-md border border-amber-300 transition"
-            >
-              <Camera className="w-4 h-4 text-stone-950" />
-              <span>التقاط بالكاميرا</span>
+              <Maximize2 className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="truncate">فتح الكاميرا المباشرة</span>
             </button>
           </div>
         </div>

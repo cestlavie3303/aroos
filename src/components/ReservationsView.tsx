@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Branch, Order, WalletType, AppUser, GroupedOrder } from '../types';
 import { BRANCHES, getCairoWorkDate, formatArabicDate, getUserAllowedBranches } from '../data/constants';
+import { SmartReceiptThumbnail } from './SmartReceiptThumbnail';
 
 interface ReservationsViewProps {
   orders: Order[];
@@ -205,7 +206,7 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-2 sm:gap-2.5">
           {filteredReservations.map((order) => {
             const isToday = order.work_date === todayDate;
             const isDelivering = deliveringId === order.id;
@@ -310,15 +311,17 @@ export const ReservationsView: React.FC<ReservationsViewProps> = ({
                     {/* Receipt Image Thumbnail & Click Action */}
                     <div 
                       onClick={() => onSelectOrder(order)}
-                      className="relative rounded-xl overflow-hidden border border-stone-200 cursor-pointer group bg-stone-900 h-28 flex items-center justify-center"
+                      className="relative rounded-xl overflow-hidden border border-stone-200 cursor-pointer group bg-stone-950 h-36 sm:h-40 flex items-center justify-center"
                     >
-                      <img
-                        src={order.photo_url}
+                      <SmartReceiptThumbnail
+                        photoUrl={order.photo_url}
+                        orderNum={order.order_num}
+                        wallet={order.wallet}
+                        amount={order.amount}
+                        senderInfo={order.sender_info}
                         alt={`إيصال طلب ${order.order_num}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200 opacity-90 group-hover:opacity-100"
-                        loading="lazy"
                       />
-                      <div className="absolute inset-0 bg-stone-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-bold backdrop-blur-[1px]">
+                      <div className="absolute inset-0 bg-stone-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-bold backdrop-blur-[1px] pointer-events-none">
                         <Eye className="w-4 h-4 text-amber-400" />
                         <span>معاينة الإيصال</span>
                       </div>

@@ -41,11 +41,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       scoped = orders.filter((o) => allowedBranches.includes(o.branch));
     }
 
-    if (exportMode === 'today') {
-      return scoped.filter((o) => o.work_date === today);
-    }
-    if (exportMode === 'custom') {
-      return scoped.filter((o) => o.work_date === customDate);
+    const targetDate = exportMode === 'today' ? today : (exportMode === 'custom' ? customDate : null);
+    if (targetDate) {
+      return scoped.filter((o) => {
+        const pShift = o.payment_shift_date || (o.is_reservation ? o.created_at?.slice(0, 10) : o.work_date);
+        return o.work_date === targetDate || pShift === targetDate;
+      });
     }
     return scoped;
   };
@@ -54,6 +55,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setIsExporting(true);
     try {
       const targetOrders = getFilteredOrders();
+      const targetDate = exportMode === 'today' ? today : (exportMode === 'custom' ? customDate : null);
 
       if (targetOrders.length === 0) {
         alert('لا توجد طلبات متطابقة مع النطاق المحدد للتصدير.');
@@ -77,15 +79,36 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           }
         }
 
+        const pShift = o.payment_shift_date || (o.is_reservation ? o.created_at?.slice(0, 10) : o.work_date);
+        const isAdvanceReservation = Boolean(o.is_reservation && pShift && pShift !== o.work_date);
+        
+        let shiftCashAmount: any = o.amount || 0;
+        let reservationNote = 'طلب فوري';
+
+        if (o.is_reservation) {
+          if (targetDate && isAdvanceReservation && o.work_date === targetDate && pShift !== targetDate) {
+            // On delivery date, advance reservation has 0 collected cash in this shift
+            shiftCashAmount = `0 (مدفوع مسبقاً في وردية ${pShift})`;
+            reservationNote = `حجز مدفوع مسبقاً (${o.amount} ج.م في ${pShift})`;
+          } else if (targetDate && isAdvanceReservation && pShift === targetDate) {
+            reservationNote = `حجز مسجل اليوم لموعد ${o.work_date}`;
+          } else {
+            reservationNote = 'حجز مسبق';
+          }
+        }
+
         return {
           'رقم الطلب': o.order_num,
           'الفرع': o.branch,
           'نوع المحفظة': o.wallet,
-          'تاريخ الوردية': o.work_date,
+          'نوع الطلب': reservationNote,
+          'المبلغ المحصل بهذه الوردية': shiftCashAmount,
+          'قيمة الدفعة الإجمالية (ج.م)': o.amount || 0,
+          'تاريخ موعد الاستلام': o.work_date,
+          'تاريخ وردية تحصيل المبلغ': pShift,
           'تاريخ الإيصال الفعلي': o.receipt_date ? `${o.receipt_date} ${o.receipt_time || ''}`.trim() : 'غير مسجل',
           'حالة مطابقة التاريخ': dateStatus,
           'رقم الدفعة': o.payment_seq,
-          'المبلغ (ج.م)': o.amount || '',
           'الرقم المرجعي / كود العملية': o.reference_num || '',
           'الموظف المسجل': o.user_name || '',
           'ملاحظات': o.notes || '',
@@ -100,11 +123,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         { wch: 15 }, // رقم الطلب
         { wch: 15 }, // الفرع
         { wch: 22 }, // المحفظة
-        { wch: 15 }, // تاريخ الوردية
+        { wch: 28 }, // نوع الطلب
+        { wch: 28 }, // المبلغ المحصل بهذه الوردية
+        { wch: 18 }, // قيمة الدفعة الإجمالية
+        { wch: 16 }, // تاريخ موعد الاستلام
+        { wch: 18 }, // تاريخ وردية تحصيل المبلغ
         { wch: 20 }, // تاريخ الإيصال الفعلي
         { wch: 30 }, // حالة مطابقة التاريخ
         { wch: 12 }, // رقم الدفعة
-        { wch: 15 }, // المبلغ
         { wch: 25 }, // الرقم المرجعي
         { wch: 18 }, // الموظف
         { wch: 30 }, // ملاحظات

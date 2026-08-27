@@ -306,12 +306,33 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <div className="flex items-center justify-between p-2.5 bg-stone-50 rounded-xl border border-stone-200/80">
                   <span className="text-stone-500 font-bold flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-red-800" />
-                    تاريخ الوردية:
+                    تاريخ استلام/تنفيذ الطلب:
                   </span>
                   <span className="font-bold text-stone-800 font-mono dir-ltr">
                     {activePayment.work_date} ({formatArabicDate(activePayment.work_date)})
                   </span>
                 </div>
+
+                {/* Reservation Shift Collection Clarification */}
+                {(activePayment.is_reservation || activePayment.payment_shift_date) && (
+                  <div className="p-2.5 bg-amber-50/80 rounded-xl border border-amber-300 text-xs space-y-1">
+                    <div className="flex items-center justify-between font-bold text-amber-950">
+                      <span>نوع الطلب:</span>
+                      <span className="bg-amber-200 text-amber-950 px-2 py-0.5 rounded text-[11px]">حجز مسبق</span>
+                    </div>
+                    <div className="flex items-center justify-between text-stone-600 text-[11px] pt-1 border-t border-amber-200">
+                      <span>وردية تسجيل وتحصيل المبلغ:</span>
+                      <span className="font-bold font-mono text-stone-900">
+                        {activePayment.payment_shift_date || activePayment.created_at?.slice(0, 10) || activePayment.work_date}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-amber-900 font-medium pt-0.5">
+                      {activePayment.payment_shift_date && activePayment.payment_shift_date !== activePayment.work_date
+                        ? `ℹ️ تم تحصيل هذا المبلغ مسبقاً في وردية ${activePayment.payment_shift_date}، ولا يتم احتسابه كقيمة نقدية في إجمالي تحصيل يوم الموعد (${activePayment.work_date}).`
+                        : 'ℹ️ يُحسب هذا المبلغ في إجمالي تحصيل وردية التسجيل فقط.'}
+                    </p>
+                  </div>
+                )}
 
                 {/* Receipt Extracted Date & Shift Validity Security Check */}
                 {activePayment.receipt_date && (() => {

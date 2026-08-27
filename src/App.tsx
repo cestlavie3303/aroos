@@ -441,7 +441,7 @@ export default function App() {
   const isAdmin = currentUser.role === 'admin' || currentUser.username?.toLowerCase() === 'ahmed';
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col font-['Cairo',sans-serif] text-stone-900 selection:bg-red-900 selection:text-amber-200">
+    <div className="min-h-screen min-h-[100dvh] bg-[#f5f4f0] flex flex-col font-['Cairo',sans-serif] text-stone-900 selection:bg-red-900 selection:text-amber-200 w-full overflow-x-hidden">
       {/* Top App Bar with Navigation & User Status */}
       <Header
         activeTab={activeTab}
@@ -456,8 +456,8 @@ export default function App() {
 
       {/* Network / Connection Recovery Banner */}
       {fetchError && (
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-          <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm font-bold shadow-sm">
+        <div className="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4">
+          <div className="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm font-bold shadow-sm">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-600 animate-ping" />
               <span>{fetchError}</span>
@@ -473,7 +473,7 @@ export default function App() {
       )}
 
       {/* Main View Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6 pb-20 sm:pb-12">
         {activeTab === 'new' && (
           <NewOrderView
             onOrderCreated={handleOrderCreated}
@@ -531,21 +531,6 @@ export default function App() {
         orders={orders}
         currentUser={currentUser}
       />
-
-      {/* Corporate Executive Footer */}
-      <footer className="py-4 border-t border-stone-200/90 bg-stone-900 text-stone-400 text-center text-xs">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-red-600"></span>
-            <span className="font-bold text-stone-300"></span>
-            <span className="text-stone-500"></span>
-            <span className="text-stone-400"></span>
-          </div>
-          <span className="text-stone-500 text-[11px]">
-           
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }

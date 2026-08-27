@@ -222,21 +222,21 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-5 font-['Cairo'] w-full max-w-full overflow-x-hidden">
+    <div className="max-w-4xl mx-auto space-y-3 sm:space-y-4 font-['Cairo'] w-full max-w-full overflow-x-hidden pb-6 sm:pb-4">
       
       {/* Main Registration Form */}
-      <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5" autoComplete="off">
+      <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4" autoComplete="off">
         
         {/* Step 1: Branch Selection */}
-        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-2.5">
+        <div className="bg-white p-3 sm:p-4 rounded-2xl border border-stone-200/90 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 text-xs sm:text-sm font-black text-stone-900">
-              <Building2 className="w-4 h-4 text-red-800" />
+            <label className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-stone-900">
+              <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-800 shrink-0" />
               <span>1. فرع التسجيل:</span>
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
             {allowedBranches.map((b) => {
               const isSelected = branch === b;
               return (
@@ -244,7 +244,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                   key={b}
                   type="button"
                   onClick={() => setBranch(b)}
-                  className={`py-2 sm:py-2.5 px-2 rounded-xl border text-center transition-all flex items-center justify-center ${
+                  className={`py-2 sm:py-2.5 px-1.5 sm:px-2 rounded-xl border text-center transition-all flex items-center justify-center ${
                     isSelected
                       ? 'bg-stone-900 border-red-800 text-white shadow-sm ring-1 ring-red-700/40 font-black'
                       : 'bg-stone-50 hover:bg-stone-100 text-stone-800 border-stone-200/80 font-bold'
@@ -260,8 +260,8 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
         </div>
 
         {/* Step 2: Order Number / Customer Name & Shift Date Ledger Input */}
-        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-3">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+        <div className="bg-white p-3 sm:p-4 rounded-2xl border border-stone-200/90 shadow-sm space-y-2.5">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3.5">
             
             {/* Order Number Field - Only shown for regular orders */}
             {!isReservation ? (
@@ -410,10 +410,10 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
         </div>
 
         {/* Step 3: Receipt Image */}
-        <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200/90 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-stone-100">
-            <label className="flex items-center gap-2 text-sm font-black text-stone-900">
-              <Sparkles className="w-4 h-4 text-red-800" />
+        <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-1.5 border-b border-stone-100">
+            <label className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-stone-900">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-800" />
               <span>3. صورة الإيصال:</span>
             </label>
           </div>
@@ -431,10 +431,10 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
 
         {/* Financial Details Card (Shown only after photo selection) */}
         {photoDataUrl && (
-          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-stone-200/90 shadow-sm space-y-4">
-            <div className="grid grid-cols-1 gap-4">
+          <div className="bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm space-y-3">
+            <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-xs font-black text-stone-700 mb-1.5">
+                <label className="block text-xs font-black text-stone-700 mb-1">
                   المبلغ المقيد بالإيصال:
                 </label>
                 <div className="relative">
@@ -443,15 +443,15 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder=""
-                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-4 py-2.5 text-base font-black font-mono-num text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3.5 py-2 sm:py-2.5 text-sm sm:text-base font-black font-mono-num text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
                   />
-                  <DollarSign className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
+                  <DollarSign className="w-4 h-4 text-stone-400 absolute left-3 top-2.5 sm:top-3" />
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-black text-stone-700 mb-1.5">
+              <label className="block text-xs font-black text-stone-700 mb-1">
                 ملاحظات وتفاصيل إضافية:
               </label>
               <input
@@ -459,7 +459,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder=""
-                className="w-full bg-stone-50 border border-stone-300 rounded-xl px-4 py-2.5 text-sm text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
+                className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3.5 py-2 sm:py-2.5 text-xs sm:text-sm text-stone-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
               />
             </div>
           </div>
@@ -467,16 +467,16 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
 
         {/* Error Alert */}
         {errorMsg && (
-          <div className="p-4 bg-rose-50 border-2 border-rose-400 rounded-2xl text-xs font-bold text-rose-950 flex items-center gap-3 shadow-sm">
+          <div className="p-3 sm:p-4 bg-rose-50 border-2 border-rose-400 rounded-2xl text-xs font-bold text-rose-950 flex items-center gap-2.5 shadow-sm">
             {isDuplicate ? (
-              <Ban className="w-5 h-5 text-rose-700 shrink-0" />
+              <Ban className="w-4 h-4 sm:w-5 sm:h-5 text-rose-700 shrink-0" />
             ) : (
-              <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0" />
+              <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-rose-700 shrink-0" />
             )}
             <div className="flex-1">
-              <span className="font-black text-sm block">{errorMsg}</span>
+              <span className="font-black text-xs sm:text-sm block">{errorMsg}</span>
               {isDuplicate && (
-                <p className="text-[11px] font-medium text-rose-800 mt-1">
+                <p className="text-[10px] sm:text-[11px] font-medium text-rose-800 mt-0.5">
                   النظام يمنع تكرار الإيصالات لضمان عدم ازدواجية التحصيلات المحاسبية بين الفروع.
                 </p>
               )}
@@ -492,13 +492,13 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
           const isMissingOrderNum = isOrderNumRequired && !orderNum.trim();
 
           return (
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-4 pt-1 sm:pt-2">
               <button
                 type="button"
                 onClick={resetForm}
-                className="flex items-center justify-center gap-2 text-stone-600 hover:text-stone-950 text-xs sm:text-sm font-bold px-4 py-2.5 sm:py-3 rounded-xl hover:bg-stone-200/70 transition w-full sm:w-auto"
+                className="flex items-center justify-center gap-1.5 text-stone-600 hover:text-stone-950 text-xs sm:text-sm font-bold px-3 py-2.5 sm:py-3 rounded-xl hover:bg-stone-200/70 transition w-full sm:w-auto"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>إعادة تعيين الحقول</span>
               </button>
 
@@ -506,7 +506,7 @@ export const NewOrderView: React.FC<NewOrderViewProps> = ({
                 id="submit-order-btn"
                 type="submit"
                 disabled={isSaving || isMissingOrderNum || !photoDataUrl || !wallet || isDuplicate || isDateRejected}
-                className={`flex items-center justify-center gap-2.5 px-6 sm:px-8 py-3.5 rounded-xl text-sm sm:text-base font-black text-white shadow-lg transition-all w-full sm:w-auto ${
+                className={`flex items-center justify-center gap-2 px-5 sm:px-8 py-3 sm:py-3.5 rounded-xl text-xs sm:text-base font-black text-white shadow-lg transition-all w-full sm:w-auto ${
                   isDuplicate || isDateRejected
                     ? 'bg-rose-700 hover:bg-rose-800 cursor-not-allowed opacity-90'
                     : isSaving || isMissingOrderNum || !photoDataUrl || !wallet
